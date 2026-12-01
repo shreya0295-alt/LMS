@@ -12,8 +12,8 @@ import {
 } from '../controllers/facultyController.js';
 
 const router = express.Router();
-router.get('/', authMiddleware, getAllFaculty);
-router.get('/:id', authMiddleware, getFacultyById);
+router.get('/', authMiddleware, allowRoles, getAllFaculty);
+router.get('/:id', authMiddleware, allowRoles, getFacultyById);
 
 // Only Faculty/Admin can create, update and delete faculty
 router.post('/', authMiddleware, allowRoles, createFaculty);

@@ -26,7 +26,15 @@ const studentSchema = new mongoose.Schema({
         // }
     },
     status: { type: String, enum: ['Active', 'Inactive', 'Graduated'], default: 'Active' },
-    role: { type: String, enum: ['Student', 'Admin'] }
+    password: { type: String, required: [true, 'Password is required'], minlength: [6, 'Password must contain at least 6 characters'], select: false },
+    role: { type: String, enum: ['Student', 'student', 'Admin', 'admin'], default: 'student' }
+}, {
+    toJSON: {
+        transform(_document, returnedObject) {
+            delete returnedObject.password;
+            return returnedObject;
+        }
+    }
 });
 
 export default mongoose.model('Student', studentSchema);

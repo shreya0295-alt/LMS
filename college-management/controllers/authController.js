@@ -1,4 +1,5 @@
 import Faculty from "../models/Faculty.js";
+import Student from "../models/Student.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 export const registerFaculty=async(req,res)=>{
@@ -78,22 +79,32 @@ export const registerFaculty=async(req,res)=>{
 export const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
+        const accountType = String(req.body.role || "faculty").trim().toLowerCase();
+
         if (!email || !password) {
             return res.status(400).json({
                 message: "Email and password are required"
             });
         }
-        const faculty = await Faculty.findOne({
-            email: email.trim().toLowerCase()
-        });
-        if (!faculty) {
+
+        if (!["faculty", "student"].includes(accountType)) {
+            return res.status(400).json({
+                message: "Choose Faculty or Student login"
+            });
+        }
+
+        const account = accountType === "student"
+            ? await Student.findOne({ email: email.trim().toLowerCase() }).select("+password")
+            : await Faculty.findOne({ email: email.trim().toLowerCase() });
+
+        if (!account || !account.password) {
             return res.status(401).json({
                 message: "Invalid email or password"
             });
         }
         const isMatch = await bcrypt.compare(
             password,
-            faculty.password
+            account.password
         );
         if (!isMatch) {
             return res.status(401).json({
@@ -101,23 +112,41 @@ export const loginUser = async (req, res) => {
             });
         }
         //jwt token create
+        const storedRole = String(account.role || accountType).toLowerCase();
+        const role = accountType === "student"
+            ? "student"
+            : storedRole === "admine" ? "admin" : storedRole;
         const token = jwt.sign(
             {
-                id: faculty._id,
-                role: faculty.role
+                id: account._id,
+                role
             },
             process.env.JWT_SECRET,
             { expiresIn: "1d" }
         );
+        const accountData = accountType === "student"
+            ? {
+                id: account._id,
+                name: account.name,
+                email: account.email,
+                role,
+                department: account.department,
+                semester: account.semester,
+                enrollmentNumber: account.enrollmentNumber,
+                phone: account.phone,
+                address: account.address
+            }
+            : {
+                id: account._id,
+                name: account.name,
+                email: account.email,
+                role
+            };
+
         return res.status(200).json({
             message: "Login successful",
             token,
-            faculty: {
-                id: faculty._id,
-                name: faculty.name,
-                email: faculty.email,
-                role: faculty.role
-            }
+            [accountType]: accountData
         });
 
     } catch (error) {
@@ -137,29 +166,79 @@ export const getCurrentUser = async (req, res) => {
                 message: "User authentication required"
             });
         }
-        const faculty = await Faculty.findById(req.user.id)
-            .select("-password");
-            if (!faculty) {
-                return res.status(404).json({
-                    message: "Faculty not found"
-                });
-            }
-            return res.status(200).json({
-                message: "Faculty fetched successfully",
-                faculty
-            });
-        } catch (error) {
-            return res.status(500).json({
-                message: "Error fetching faculty"
+        const isStudent = req.user.role === "student";
+        const account = isStudent
+            ? await Student.findById(req.user.id)
+            : await Faculty.findById(req.user.id).select("-password");
+
+        if (!account) {
+            return res.status(404).json({
+                message: isStudent ? "Student not found" : "Faculty not found"
             });
         }
-    };
+
+        return res.status(200).json({
+            message: isStudent ? "Student fetched successfully" : "Faculty fetched successfully",
+            [isStudent ? "student" : "faculty"]: account
+        });
+    } catch (error) {
+        return res.status(500).json({
+            message: "Error fetching current user"
+        });
+    }
+};
 //Update Faculty
 export const updateCurrentUser = async (req, res) => {
     try {
         if (!req.user || !req.user.id) {
             return res.status(401).json({
                 message: "User authentication required"
+            });
+        }
+
+        if (req.user.role === "student") {
+            const { phone, address } = req.body;
+            const updates = {};
+
+            if (phone !== undefined) {
+                if (typeof phone !== "string" || !/^[0-9]{10}$/.test(phone.trim())) {
+                    return res.status(400).json({
+                        message: "Phone must contain 10 digits"
+                    });
+                }
+                updates.phone = phone.trim();
+            }
+
+            if (address !== undefined) {
+                if (typeof address !== "string" || address.trim().length < 5) {
+                    return res.status(400).json({
+                        message: "Address must contain at least 5 characters"
+                    });
+                }
+                updates.address = address.trim();
+            }
+
+            if (Object.keys(updates).length === 0) {
+                return res.status(400).json({
+                    message: "Students can update phone and address only"
+                });
+            }
+
+            const student = await Student.findByIdAndUpdate(
+                req.user.id,
+                { $set: updates },
+                { new: true, runValidators: true }
+            );
+
+            if (!student) {
+                return res.status(404).json({
+                    message: "Student not found"
+                });
+            }
+
+            return res.status(200).json({
+                message: "Student updated successfully",
+                student
             });
         }
 

@@ -12,11 +12,8 @@ import {
 
 const router = express.Router();
 
-router.get('/', getAllCourses);
-router.get('/:id', getCourseById);
-router.post('/', createCourse);
-router.put('/:id', updateCourse);
-router.delete('/:id', deleteCourse);
+router.get('/', authMiddleware, getAllCourses);
+router.get('/:id', authMiddleware, getCourseById);
 router.post("/", authMiddleware, allowRoles, createCourse);
 router.put("/:id", authMiddleware, allowRoles, updateCourse);
 router.delete("/:id", authMiddleware, allowRoles, deleteCourse);

@@ -1,6 +1,7 @@
 
 import mongoose from "mongoose";
-import Student from "../models/student.js";
+import bcrypt from "bcryptjs";
+import Student from "../models/Student.js";
 
 //Get all students
 export const getAllStudents = async (req, res) => {
@@ -24,6 +25,14 @@ export const getAllStudents = async (req, res) => {
 export const getStudentById = async (req, res) => {
     try {
         const { id } = req.params;
+
+        const isStaff = ["faculty", "admin"].includes(req.user.role);
+        const isOwnStudent = req.user.role === "student" && String(req.user.id) === id;
+        if (!isStaff && !isOwnStudent) {
+            return res.status(403).json({
+                message: "You are not allowed to view this student"
+            });
+        }
 
         if (!mongoose.isValidObjectId(id)) {
             return res.status(400).json({
@@ -64,7 +73,8 @@ export const createStudent = async (req, res) => {
             enrollmentNumber,
             department,
             semester,
-            admissionDate
+            admissionDate,
+            password
         } = req.body;
 
         const requiredFields = [
@@ -87,6 +97,12 @@ export const createStudent = async (req, res) => {
         )) {
             return res.status(400).json({
                 message: "All required student fields must be provided"
+            });
+        }
+
+        if (typeof password !== "string" || password.length < 6) {
+            return res.status(400).json({
+                message: "Password must contain at least 6 characters"
             });
         }
 
@@ -118,7 +134,8 @@ export const createStudent = async (req, res) => {
             semester,
             admissionDate,
             status: "Active",
-            role: "Student"
+            password: await bcrypt.hash(password, 10),
+            role: "student"
         });
 
         return res.status(201).json({
@@ -177,6 +194,15 @@ export const updateStudent = async (req, res) => {
             if (req.body[field] !== undefined) {
                 updates[field] = req.body[field];
             }
+        }
+
+        if (req.body.password !== undefined && req.body.password !== "") {
+            if (typeof req.body.password !== "string" || req.body.password.length < 6) {
+                return res.status(400).json({
+                    message: "Password must contain at least 6 characters"
+                });
+            }
+            updates.password = await bcrypt.hash(req.body.password, 10);
         }
 
         if (Object.keys(updates).length === 0) {

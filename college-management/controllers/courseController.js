@@ -1,10 +1,24 @@
 import mongoose from "mongoose";
 import Course from "../models/Course.js";
+import Student from "../models/Student.js";
 
 // 1. Get all courses
 export const getAllCourses = async (req, res) => {
     try {
-        const courses = await Course.find();
+        let query = {};
+        if (req.user.role === "student") {
+            const student = await Student.findById(req.user.id);
+            if (!student) {
+                return res.status(404).json({
+                    message: "Student not found"
+                });
+            }
+            query = {
+                department: student.department,
+                semester: student.semester
+            };
+        }
+        const courses = await Course.find(query);
 
         return res.status(200).json({
             message: "Courses fetched successfully",
@@ -36,6 +50,21 @@ export const getCourseById = async (req, res) => {
             return res.status(404).json({
                 message: "Course not found"
             });
+        }
+
+        if (req.user.role === "student") {
+            const student = await Student.findById(req.user.id);
+            if (!student) {
+                return res.status(404).json({
+                    message: "Student not found"
+                });
+            }
+            const sameDepartment = String(course.department).toLowerCase() === String(student.department).toLowerCase();
+            if (!sameDepartment || Number(course.semester) !== Number(student.semester)) {
+                return res.status(403).json({
+                    message: "You are not allowed to view this course"
+                });
+            }
         }
 
         return res.status(200).json({

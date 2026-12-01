@@ -11,7 +11,7 @@ import {
 
 const router = express.Router();
 
-router.get('/', authMiddleware, getAllStudents);
+router.get('/', authMiddleware, allowRoles, getAllStudents);
 router.get('/:id', authMiddleware, getStudentById);
 
 // Only Faculty can create, update and delete students
